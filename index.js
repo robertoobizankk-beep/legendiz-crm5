@@ -1230,7 +1230,21 @@ async function avitoCallRecord(sql, profile, input) {
   if (!token) throw httpError("Не удалось войти в Avito.", 502);
   const r = await fetch("https://api.avito.ru/calltracking/v1/getRecordByCallId/?callId=" + encodeURIComponent(call.call_id || call.id),
     { headers: { Authorization: "Bearer " + token }, signal: AbortSignal.timeout(30000) });
-  if (!r.ok) throw httpError(r.status === 425 ? "Запись ещё готовится, попробуйте позже." : r.status === 404 ? "Записи нет. Avito хранит записи 3 месяца." : "Avito не отдал запись (HTTP " + r.status + ").", r.status === 404 ? 404 : 502);
+  if (!r.ok) {
+    // Avito documents JSON errors as { code, message }; keep only these diagnostic fields.
+    const responseText = await r.text().catch(() => "");
+    let avitoDetail = "";
+    try {
+      const avitoError = JSON.parse(responseText);
+      const errorCode = Number.isFinite(Number(avitoError?.code)) ? String(avitoError.code) : "";
+      const errorMessage = typeof avitoError?.message === "string" ? avitoError.message.trim().slice(0, 400) : "";
+      if (errorCode || errorMessage) avitoDetail = " (Avito" + (errorCode ? " code " + errorCode : "") + (errorMessage ? ": " + errorMessage : "") + ")";
+    } catch (_) {}
+    const message = r.status === 425 ? "Запись ещё готовится, попробуйте позже." :
+      r.status === 404 ? "Записи нет. Avito хранит записи 3 месяца." :
+      "Avito не отдал запись (HTTP " + r.status + ")" + avitoDetail + ".";
+    throw httpError(message, r.status === 404 ? 404 : r.status === 403 ? 403 : 502);
+  }
   // Частями, чтобы длинная запись не превысила лимит размера ответа функции.
   const data = Buffer.from(await r.arrayBuffer()), size = 2000000, part = Math.max(0, Number(input.part) || 0);
   return { ok: true, parts: Math.ceil(data.length / size) || 1, audio: data.subarray(part * size, (part + 1) * size).toString("base64") };
