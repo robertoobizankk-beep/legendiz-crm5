@@ -507,7 +507,7 @@ th,td{padding:10px 9px}
 <input id="avitoWindowSearch" placeholder="Поиск по телефону, объявлению или сотруднику" oninput="renderAvitoCallWindow()"><button id="avitoSearchCallsBtn" type="button" onclick="renderAvitoCallWindow()">Найти звонки</button>
 <span id="avitoWindowCount" class="avito-calls-total"></span>
 </div>
-<div class="avito-calls-scroll"><table class="avito-table avito-window-table"><thead><tr><th>Дата и время</th><th>Телефон клиента</th><th>Объявление</th><th>Ответственный</th><th>Результат</th><th>Повторы</th><th>Действие</th></tr></thead><tbody id="avitoWindowRows"><tr><td colspan="7"><div class="empty">Звонки появятся после синхронизации с Avito.</div></td></tr></tbody></table></div>
+<div class="avito-calls-scroll"><table class="avito-table avito-window-table"><thead class="lz-call-table-head"><tr><th colspan="7">История звонков</th></tr></thead><tbody id="avitoWindowRows"><tr><td colspan="7"><div class="empty">Звонки появятся после синхронизации с Avito.</div></td></tr></tbody></table></div>
 <div class="avito-calls-modal-foot"><span class="muted" id="avitoCallsHint">Данные обновляются автоматически.</span><span class="muted" id="avitoAutoRefreshStatus">Автообновление · ожидание</span></div>
 </section>
 <section class="avito-section avito-account-section" id="avitoAccountServiceSection"><div class="avito-section-heading"><div><h2>Служебные записи аккаунтов</h2><p>Старые тестовые записи CRM. Они не подключают Авито и не влияют на получение звонков.</p></div></div><div id="avitoAccounts" class="avito-account-list"></div></section>
@@ -1504,10 +1504,26 @@ var avitoOpen=new Set(),avitoRec={};
 function avitoTime(s){s=Math.round(s||0);return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')}
 function avitoDetail(c){
  const r=avitoRec[c.id]||{},a=r.audio,d=a&&isFinite(a.duration)?a.duration:Number(c.talk_duration)||0,id=esc(c.id);
- return '<tr class="lz-call-detail"><td colspan="7">'+(c.avito_employee_match_conflict?'<div class="lz-hint"><strong>Конфликтный звонок:</strong> данные Avito о сотруднике расходятся. Прослушайте запись и проверьте ответственного.</div>':'')
- +'<div>Ответственный: '+esc(c.owner_name||'не назначен')+' · Клиент: '+esc(c.phone||'—')+' · Номер продавца: '+esc(c.seller_phone||'—')+' · Ожидание: '+avitoTime(c.waiting_duration)+' · Разговор: '+avitoTime(c.talk_duration)+'</div>'
- +(c.status==='missed'?'<div class="muted">Пропущенный звонок, разговора не было.</div>':'<div class="lz-player" data-rec="'+id+'"><button type="button" data-play="'+id+'">'+(r.loading?'Загрузка…':a&&!a.paused?'Пауза':'▶ Слушать')+'</button><input type="range" aria-label="Позиция записи" data-seek="'+id+'" min="0" max="'+(d||1)+'" step="0.1" value="'+(a?a.currentTime:0)+'"'+(a?'':' disabled')+'><span>'+avitoTime(a&&a.currentTime)+' / '+avitoTime(d)+'</span></div>')
- +(r.error?'<div class="lz-hint">'+esc(r.error)+'</div>':'')+'</td></tr>';
+ const conflict=c.avito_employee_match_conflict,ad=c.ad_url||c.ad_link;
+ return '<tr class="lz-call-detail"><td colspan="7"><div class="lz-call-expanded">'
+ +(conflict?'<section class="lz-call-conflict"><div class="lz-call-section-title"><span class="lz-call-conflict-dot"></span>Конфликт звонка</div><div>Avito передал противоречивые сведения о сотруднике. Проверьте ответственного и при необходимости назначьте звонок вручную.</div></section>':'')
+ +'<section class="lz-call-record"><div class="lz-call-section-title"><span class="lz-call-section-icon">♫</span>Запись разговора</div>'
+ +(c.status==='missed'?'<div class="lz-call-no-record">Звонок пропущен — аудиозапись разговора отсутствует.</div>':'<div class="lz-player" data-rec="'+id+'"><button type="button" class="lz-player-play" data-play="'+id+'">'+(r.loading?'Загрузка…':a&&!a.paused?'Ⅱ Пауза':'▶ Прослушать')+'</button><div class="lz-player-track"><input type="range" aria-label="Позиция записи" data-seek="'+id+'" min="0" max="'+(d||1)+'" step="0.1" value="'+(a?a.currentTime:0)+'"'+(a?'':' disabled')+'><div class="lz-player-times"><span>'+avitoTime(a&&a.currentTime)+'</span><span>'+avitoTime(d)+'</span></div></div></div>')
+ +(r.error?'<div class="lz-hint lz-record-error">'+esc(r.error)+'</div>':'')
+ +'</section>'
+ +'<section class="lz-call-facts"><div class="lz-call-section-title">Информация о звонке</div><div class="lz-call-facts-grid">'
+ +'<div class="lz-call-fact"><span>Клиент</span><strong>'+esc(c.phone||'Номер не передан')+'</strong></div>'
+ +'<div class="lz-call-fact"><span>Ответственный сотрудник</span><strong>'+esc(c.owner_name||'Не назначен')+'</strong></div>'
+ +'<div class="lz-call-fact"><span>Номер продавца</span><strong>'+esc(c.seller_phone||'Не передан')+'</strong></div>'
+ +'<div class="lz-call-fact"><span>Ожидание</span><strong>'+avitoTime(c.waiting_duration)+'</strong></div>'
+ +'<div class="lz-call-fact"><span>Длительность разговора</span><strong>'+avitoTime(c.talk_duration)+'</strong></div>'
+ +'<div class="lz-call-fact"><span>Повторные звонки</span><strong>'+((Number(c.repeat_count)||0)+1)+'</strong></div>'
+ +'<div class="lz-call-fact lz-call-fact-wide"><span>Объявление</span><strong>'+(ad?'<a href="'+esc(ad)+'" target="_blank" rel="noopener">'+esc(c.ad_title||c.ad_id||'Открыть объявление')+'</a>':esc(c.ad_title||c.ad_id||'Не указано'))+'</strong></div>'
+ +'</div></section>'
+ +'<div class="lz-call-actions">'
+ +(avitoData.can_view_all&&!c.owner_id?'<button type="button" onclick="openAvitoAssign(\''+id+'\')">Назначить ответственного</button>':'')
+ +(!c.lead_id&&!c.converted_at?'<button type="button" class="primary" onclick="openAvitoConvert(\''+id+'\')">＋ Создать заявку</button>':'<span class="avito-call-done">✓ Заявка уже создана</span>')
+ +'</div></div></td></tr>';
 }
 function avitoPaint(id){
  const el=[...document.querySelectorAll('.lz-player')].find(x=>x.dataset.rec===id),a=avitoRec[id]?.audio;if(!el||!a)return;
@@ -1557,7 +1573,20 @@ function renderAvitoCallWindow(){
   const free=all.filter(c=>!c.owner_id).length;
   if(free){const b=document.createElement('button');b.type='button';b.className='subtle';b.textContent='Без ответственного: '+free;
    b.onclick=()=>{$('avitoWindowStatus').value='unassigned';$('avitoWindowEmployee').value='';$('avitoWindowSearch').value='';renderAvitoCallWindow()};count.append(' ',b)}}
- body.innerHTML=filtered.length?filtered.map(c=>'<tr data-call="'+esc(c.id)+'" tabindex="0" aria-expanded="'+avitoOpen.has(String(c.id))+'" class="lz-call '+(c.status==='missed'?'avito-call-missed':'avito-call-answered')+'"><td>'+esc(c.occurred_at?new Date(c.occurred_at).toLocaleString('ru-RU'):'—')+'</td><td><strong>'+esc(c.phone||'—')+'</strong></td><td>'+(c.ad_url||c.ad_link?'<a href="'+esc(c.ad_url||c.ad_link)+'" target="_blank" rel="noopener">Открыть объявление</a>':esc(c.ad_title||'—'))+'</td><td>'+esc(c.owner_name||'Нераспределённый звонок')+avitoCallHint(c)+'</td><td><span class="avito-call-status '+(c.status==='missed'?'missed':'answered')+'">'+(c.status==='missed'?'Пропущен':'Отвечен')+'</span></td><td>'+((Number(c.repeat_count)||0)+1)+'</td><td>'+(avitoData.can_view_all&&!c.owner_id?'<button onclick="openAvitoAssign(\''+esc(c.id)+'\')">Назначить</button>':(!c.lead_id&&!c.converted_at?'<button class="primary" onclick="openAvitoConvert(\''+esc(c.id)+'\')">Создать заявку</button>':'<span class="avito-call-done">Заявка создана</span>'))+'</td></tr>'+(avitoOpen.has(String(c.id))?avitoDetail(c):'')).join(''):'<tr><td colspan="7"><div class="empty">По выбранным условиям звонков нет.</div></td></tr>';
+ body.innerHTML=filtered.length?filtered.map(c=>{
+  const id=String(c.id),open=avitoOpen.has(id),missed=c.status==='missed';
+  const date=c.occurred_at?new Date(c.occurred_at).toLocaleString('ru-RU'):'Дата не указана';
+  const duration=avitoTime(c.talk_duration),ad=c.ad_url||c.ad_link;
+  return '<tr data-call="'+esc(id)+'" tabindex="0" aria-expanded="'+open+'" class="lz-call-row '+(missed?'is-missed':'is-answered')+'"><td colspan="7">'
+   +'<div class="lz-call-card"><div class="lz-call-card-main">'
+   +'<div class="lz-call-type-icon '+(missed?'is-missed':'')+'">'+(missed?'↙':'↗')+'</div>'
+   +'<div class="lz-call-card-content">'
+   +'<div class="lz-call-card-top"><strong class="lz-call-phone">'+esc(c.phone||'Номер клиента не передан')+'</strong><span class="avito-call-status '+(missed?'missed':'answered')+'">'+(missed?'Пропущен':'Отвечен')+'</span></div>'
+   +'<div class="lz-call-card-meta">'+esc(date)+' <span>·</span> '+(missed?'Без разговора':duration)+' <span>·</span> Повторы: '+((Number(c.repeat_count)||0)+1)+'</div>'
+   +'<div class="lz-call-card-bottom"><span>'+esc(c.owner_name||'Нераспределённый звонок')+'</span><span class="lz-call-card-ad">'+(ad?'<a href="'+esc(ad)+'" target="_blank" rel="noopener">'+esc(c.ad_title||'Открыть объявление')+'</a>':esc(c.ad_title||'Объявление не указано'))+'</span></div>'
+   +'</div><div class="lz-call-expand-mark">'+(open?'Свернуть':'Подробнее')+' <span>'+(open?'⌃':'⌄')+'</span></div>'
+   +'</div></div></td></tr>'+(open?avitoDetail(c):'');
+ }).join(''):'<tr><td colspan="7"><div class="empty">По выбранным условиям звонков нет.</div></td></tr>';
 }
 async function clearAvitoCalls(){
  if(!isAdmin()){alert('Очистка доступна только руководителю и БОСС.');return;}
@@ -3385,4 +3414,66 @@ button.primary,.primary{background:var(--accent);border-color:var(--accent);colo
 </style>
 
 <style>.lz-call{cursor:pointer}.lz-call-detail td{background:var(--surface-2);white-space:normal!important}.lz-player{display:flex;gap:10px;align-items:center;margin-top:10px}.lz-player input{flex:1;padding:0;accent-color:var(--accent)}.lz-player span{white-space:nowrap}</style>
+
+<style id="avito-call-card-redesign">
+.avito-window-table{border-collapse:separate!important;border-spacing:0 10px!important}
+.avito-window-table .lz-call-table-head th{padding:0 4px 2px!important;border:0!important;background:transparent!important;color:#858d95!important;font-size:11px!important;font-weight:600!important;letter-spacing:.08em;text-transform:uppercase}
+.avito-window-table .lz-call-row>td{padding:0!important;border:0!important;background:transparent!important;white-space:normal!important}
+.lz-call-row{cursor:pointer;outline:none}
+.lz-call-card{box-sizing:border-box;width:100%;padding:14px 16px;border:1px solid #303840;border-radius:13px;background:linear-gradient(145deg,#1b2024,#15191d);transition:border-color .16s ease,background .16s ease,box-shadow .16s ease}
+.lz-call-row:hover .lz-call-card,.lz-call-row:focus-visible .lz-call-card{border-color:#776743;background:linear-gradient(145deg,#20252a,#181d21)}
+.lz-call-row[aria-expanded="true"] .lz-call-card{border-color:#a58a55;border-bottom-color:#3a4147;border-radius:13px 13px 0 0;background:#1b2024}
+.lz-call-card-main{display:flex;align-items:center;gap:13px;min-width:0}
+.lz-call-type-icon{display:flex;align-items:center;justify-content:center;flex:0 0 38px;width:38px;height:38px;border-radius:10px;background:#302a1e;color:#d0ad68;font-size:21px;font-weight:700}
+.lz-call-type-icon.is-missed{background:#332322;color:#d78379}
+.lz-call-card-content{flex:1;min-width:0}
+.lz-call-card-top{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.lz-call-phone{color:#f0f1f2;font-size:15px;font-weight:700;letter-spacing:.01em}
+.lz-call-card-meta{margin-top:5px;color:#929aa2;font-size:12px}
+.lz-call-card-meta span{padding:0 3px;color:#59616a}
+.lz-call-card-bottom{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:8px;color:#c0c5ca;font-size:12px}
+.lz-call-card-ad{color:#929aa2;min-width:0;overflow-wrap:anywhere}
+.lz-call-card-ad a,.lz-call-fact a{color:#d1b16e;text-decoration:none}
+.lz-call-card-ad a:hover,.lz-call-fact a:hover{text-decoration:underline}
+.lz-call-expand-mark{display:flex;align-items:center;gap:7px;flex:0 0 auto;color:#aab0b6;font-size:11px;white-space:nowrap}
+.lz-call-expand-mark span{color:#d0ad68;font-size:17px}
+.lz-call-detail>td{padding:0 0 2px!important;border:0!important;background:transparent!important;white-space:normal!important}
+.lz-call-expanded{box-sizing:border-box;margin-top:-1px;padding:15px 16px 16px;border:1px solid #a58a55;border-top:1px solid #3a4147;border-radius:0 0 13px 13px;background:#121619;color:#e7e9eb}
+.lz-call-section-title{display:flex;align-items:center;gap:8px;margin-bottom:11px;color:#e8e9ea;font-size:12px;font-weight:700;letter-spacing:.045em}
+.lz-call-section-icon{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:6px;background:#302a1e;color:#d0ad68;font-size:16px}
+.lz-call-record{padding:13px;border:1px solid #303840;border-radius:10px;background:#191e22}
+.lz-player{display:flex;align-items:center;gap:12px;margin:0}
+.lz-player-play{flex:0 0 auto;min-height:36px;padding:0 13px!important;border:1px solid #786744!important;border-radius:8px!important;background:#302a1e!important;color:#e4c47f!important;font-weight:700}
+.lz-player-track{flex:1;min-width:80px}
+.lz-player input{display:block;width:100%;padding:0!important;accent-color:#c9a45c}
+.lz-player-times{display:flex;justify-content:space-between;margin-top:4px;color:#929aa2;font-size:11px}
+.lz-call-no-record{color:#a7adb3;font-size:12px}
+.lz-record-error{margin-top:10px}
+.lz-call-conflict{margin-bottom:12px;padding:12px 13px;border:1px solid #76504a;border-radius:9px;background:#281f20;color:#d9b2ad;font-size:12px;line-height:1.5}
+.lz-call-conflict .lz-call-section-title{margin-bottom:5px;color:#e5b4ac}
+.lz-call-conflict-dot{width:7px;height:7px;border-radius:50%;background:#d47d72;box-shadow:0 0 0 3px #553431}
+.lz-call-facts{margin-top:13px;padding:13px;border:1px solid #303840;border-radius:10px;background:#171c20}
+.lz-call-facts .lz-call-section-title{margin-bottom:10px}
+.lz-call-facts-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.lz-call-fact{display:flex;flex-direction:column;gap:5px;min-width:0;padding:9px 10px;border:1px solid #2d343a;border-radius:8px;background:#1c2226}
+.lz-call-fact span{color:#929aa2;font-size:10px;letter-spacing:.045em;text-transform:uppercase}
+.lz-call-fact strong{color:#e4e6e8;font-size:12px;font-weight:600;overflow-wrap:anywhere}
+.lz-call-fact-wide{grid-column:1/-1}
+.lz-call-actions{display:flex;justify-content:flex-end;align-items:center;gap:9px;flex-wrap:wrap;margin-top:13px;padding-top:12px;border-top:1px solid #303840}
+.lz-call-actions .primary{min-height:38px;padding:0 16px!important;border-radius:8px!important}
+.lz-call-actions .avito-call-done{color:#8eaa96;font-size:12px;font-weight:600}
+@media(max-width:720px){
+ .lz-call-card{padding:12px}
+ .lz-call-card-main{align-items:flex-start;gap:10px}
+ .lz-call-type-icon{flex-basis:34px;width:34px;height:34px}
+ .lz-call-expand-mark{font-size:0;gap:0}
+ .lz-call-expand-mark span{font-size:19px}
+ .lz-call-card-bottom{display:block}
+ .lz-call-card-ad{display:block;margin-top:4px}
+ .lz-call-expanded{padding:11px}
+ .lz-call-facts-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .lz-player{align-items:stretch;flex-direction:column}
+ .lz-player-play{align-self:flex-start}
+}
+</style>
 </body></html>
